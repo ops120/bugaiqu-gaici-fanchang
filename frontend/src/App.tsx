@@ -669,6 +669,21 @@ function App() {
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
+  const exportEditedLyrics = () => {
+    if (!project || project.segments.length === 0) return;
+    const lrc = project.segments
+      .map((line) => `[${formatLrcTimestamp(line.start)}]${line.edited || line.original || ''}`)
+      .join('\r\n');
+    const file = new Blob([`${lrc}\r\n`], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(file);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${safeDownloadName(project.title || 'Song of Theseus')}-改词.lrc`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
   const selectedLine = project?.segments[selectedIndex];
   const generationBusy = activeJob?.kind === 'generate_song' && (activeJob.status === 'queued' || activeJob.status === 'running');
   const vocalPostprocessBusy = activeJob?.kind === 'postprocess_vocals' && (activeJob.status === 'queued' || activeJob.status === 'running');
@@ -1418,7 +1433,7 @@ function App() {
                   <div className="edit-main">
                     <div className="panel timeline-panel">
                       <div className="timeline-topline"><div><div className="step-chip">02 <span>EDIT & LISTEN</span></div><h2>逐句编辑你的歌词</h2><p>原唱歌词可直接修正识别错误；修改后歌词用于重唱，点击试听做 A/B 对比。</p><p className="timing-note">每句起唱和句尾可分别校准；需要时会自动调整相邻句边界，句间空白保留原曲伴奏。</p>{project.lyrics_source?.startsWith('whisper-') && <p className="transcription-note"><Sparkles size={11} />本机识别的歌词初稿，歌曲可能听错；请逐句校对。</p>}</div><div className="edit-count"><b>{changedCount.toString().padStart(2, '0')}</b><span>句已修改</span></div></div>
-                      <div className="timeline-tools"><div className="timeline-legend"><span className="legend-original"><i />原始歌词</span><span className="legend-edited"><i />改写歌词</span></div><div className="timeline-tools-right"><div className={`draft-save-status ${draftSaveStatus}`} aria-live="polite" title={draftSaveError || '歌词逐字保存到本机'}>{draftSaveStatus === 'saving' ? <LoaderCircle size={12} className="spin" /> : draftSaveStatus === 'error' ? <X size={12} /> : <Check size={12} />}<span>{draftSaveStatus === 'saving' ? '正在保存' : draftSaveStatus === 'error' ? '保存失败' : '已保存'}</span>{draftSaveStatus === 'error' && <button onClick={retryLyricsSave}>重试</button>}</div><div className="timeline-count">{project.segments.length} LINES <span>·</span> 排序按时间戳</div><button className="button button-quiet export-lrc-button" onClick={exportOriginalLyrics} disabled={project.status !== 'ready' || project.segments.length === 0} title="导出当前原词和起唱时间"><Download size={12} />导出原词 LRC</button><button className="button button-quiet" onClick={() => { setShowBatchImport(true); setBatchError(''); }} disabled={timingLocked || lineMutationSaving || project.segments.length === 0} title="粘贴或导入 TXT/LRC 歌词，一次替换全部歌词行"><FileText size={12} />批量改唱 · 导入歌词</button><button className="add-line-trigger" onClick={beginAddLine} disabled={timingLocked || lineMutationSaving || project.segments.length >= 1000}><Plus size={13} />添加歌词行</button></div></div>
+                      <div className="timeline-tools"><div className="timeline-legend"><span className="legend-original"><i />原始歌词</span><span className="legend-edited"><i />改写歌词</span></div><div className="timeline-tools-right"><div className={`draft-save-status ${draftSaveStatus}`} aria-live="polite" title={draftSaveError || '歌词逐字保存到本机'}>{draftSaveStatus === 'saving' ? <LoaderCircle size={12} className="spin" /> : draftSaveStatus === 'error' ? <X size={12} /> : <Check size={12} />}<span>{draftSaveStatus === 'saving' ? '正在保存' : draftSaveStatus === 'error' ? '保存失败' : '已保存'}</span>{draftSaveStatus === 'error' && <button onClick={retryLyricsSave}>重试</button>}</div><div className="timeline-count">{project.segments.length} LINES <span>·</span> 排序按时间戳</div><button className="button button-quiet export-lrc-button" onClick={exportOriginalLyrics} disabled={project.status !== 'ready' || project.segments.length === 0} title="导出当前原词和起唱时间"><Download size={12} />导出原词 LRC</button><button className="button button-quiet export-lrc-button" onClick={exportEditedLyrics} disabled={project.status !== 'ready' || project.segments.length === 0} title="导出修改后的歌词和对应起唱时间"><Download size={12} />导出改词 LRC</button><button className="button button-quiet" onClick={() => { setShowBatchImport(true); setBatchError(''); }} disabled={timingLocked || lineMutationSaving || project.segments.length === 0} title="粘贴或导入 TXT/LRC 歌词，一次替换全部歌词行"><FileText size={12} />批量改唱 · 导入歌词</button><button className="add-line-trigger" onClick={beginAddLine} disabled={timingLocked || lineMutationSaving || project.segments.length >= 1000}><Plus size={13} />添加歌词行</button></div></div>
                       {showAddLine && <form className="add-line-form" onSubmit={(event) => { event.preventDefault(); void addLyricsLine(); }}>
                         <div className="add-line-heading"><b><Plus size={13} />添加一句歌词</b><button type="button" className="icon-button" onClick={() => setShowAddLine(false)} aria-label="取消添加"><X size={14} /></button></div>
                         <div className="add-line-fields">
