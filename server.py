@@ -10,6 +10,7 @@ import importlib.util
 import os
 import shutil
 import sqlite3
+import numpy as np
 import subprocess
 import threading
 import traceback
@@ -2393,6 +2394,8 @@ def _request_song_generation_locked(
     project = _load_project(project_id)
     if project.get("status") != "ready":
         raise HTTPException(status_code=409, detail="人声分离完成后才能生成整曲。")
+    if workflow.normalize_long_segments(project):
+        _save_project(project)
     if not request.lines:
         raise HTTPException(status_code=422, detail="请先提供歌词行。")
     indexes = [line.index for line in request.lines]
@@ -2417,6 +2420,54 @@ def _request_song_generation_locked(
     if active:
         raise HTTPException(status_code=409, detail="这个项目已有整曲任务在队列中或正在生成。")
 
+    def _expected_chunk_length(item: dict[str, Any]) -> int:
+        seg = project["segments"][int(item["index"])]
+        return (
+            int(float(seg["end"]) * workflow.DEMUCS_SAMPLE_RATE)
+            - int(float(seg["start"]) * workflow.DEMUCS_SAMPLE_RATE)
+        )
+
+    def _chunk_matches_timing(chunk_path: Path, expected: int) -> bool:
+        try:
+            if expected <= 0 or not chunk_path.is_file():
+                return False
+            chunk = np.load(chunk_path, mmap_mode="r", allow_pickle=False)
+            return chunk.ndim == 2 and int(chunk.shape[0]) == expected and int(chunk.shape[1]) == 2
+        except Exception:
+            return False
+
+    # Collect reusable per-line chunks from recent finished runs that used the
+    # same diffusion step count and pitch shift. Matching is per line, so edits
+    # to only a few lines do not force every other line to be regenerated.
+    cached_chunks: dict[tuple[int, str], list[Path]] = {}
+    with _connect() as connection:
+        previous_jobs = connection.execute(
+            "SELECT payload_json FROM jobs WHERE project_id=? AND kind='generate_song' "
+            "AND status IN ('failed','canceled','succeeded') ORDER BY created_at DESC LIMIT 30",
+            (project_id,),
+        ).fetchall()
+    for previous_row in previous_jobs:
+        try:
+            previous_manifest = json.loads(previous_row["payload_json"] or "{}")
+        except Exception:
+            continue
+        if int(previous_manifest.get("steps", -1)) != int(request.steps):
+            continue
+        if int(previous_manifest.get("pitch_shift", 0)) != int(request.pitch_shift):
+            continue
+        previous_run_id = str(previous_manifest.get("run_id") or "")
+        previous_dir = Path(project["session_dir"]) / "generations" / previous_run_id
+        if not previous_run_id or not (previous_dir / "request.json").is_file():
+            continue
+        for previous_item in previous_manifest.get("changed") or []:
+            try:
+                key = (int(previous_item["index"]), str(previous_item["lyrics"]).strip())
+            except Exception:
+                continue
+            chunk_path = previous_dir / f"line_{key[0] + 1:04d}.npy"
+            if chunk_path.is_file():
+                cached_chunks.setdefault(key, []).append(chunk_path)
+
     run_id = uuid.uuid4().hex
     run_dir = Path(project["session_dir"]) / "generations" / run_id
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -2431,6 +2482,24 @@ def _request_song_generation_locked(
         "changed": changed,
     }
     (run_dir / "request.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    missing: list[dict[str, Any]] = []
+    reused = 0
+    for item in changed:
+        key = (int(item["index"]), str(item["lyrics"]).strip())
+        expected = _expected_chunk_length(item)
+        destination = run_dir / f"line_{int(item['index']) + 1:04d}.npy"
+        copied = False
+        for source in cached_chunks.get(key, []):
+            if _chunk_matches_timing(source, expected):
+                shutil.copy2(source, destination)
+                copied = True
+                break
+        if copied:
+            reused += 1
+        else:
+            missing.append(item)
+
     for line in request.lines:
         project["segments"][line.index]["edited"] = line.text
     project["vocal_draft"] = None
@@ -2438,33 +2507,47 @@ def _request_song_generation_locked(
     _save_project(project)
 
     parent_id = uuid.uuid4().hex
+    parent_label = (
+        f"重试剩余 {len(missing)} 句 · 复用已完成 {reused} 句"
+        if reused > 0 else f"等待 GPU 队列 · 0/{len(missing)} 句"
+    )
     _create_job(
         project_id,
         "generate_song",
         manifest,
         queueable=False,
         priority=10,
-        label=f"等待 GPU 队列 · 0/{len(changed)} 句",
+        label=parent_label,
         job_id=parent_id,
     )
-    for position, item in enumerate(changed, start=1):
+    if missing:
+        for position, item in enumerate(missing, start=1):
+            _create_job(
+                project_id,
+                "generate_line",
+                {
+                    "run_id": run_id,
+                    "index": item["index"],
+                    "lyrics": item["lyrics"],
+                    "steps": request.steps,
+                    "pitch_shift": request.pitch_shift,
+                    "position": position,
+                    "total": len(missing),
+                },
+                parent_id=parent_id,
+                priority=10,
+                label=f"等待第 {item['index'] + 1} 句",
+            )
+    else:
         _create_job(
             project_id,
-            "generate_line",
-            {
-                "run_id": run_id,
-                "index": item["index"],
-                "lyrics": item["lyrics"],
-                "steps": request.steps,
-                "pitch_shift": request.pitch_shift,
-                "position": position,
-                "total": len(changed),
-            },
+            "finalize",
+            {"run_id": run_id},
             parent_id=parent_id,
-            priority=10,
-            label=f"等待第 {item['index'] + 1} 句",
+            priority=12,
+            label="正在制作改词人声版",
         )
-    return {"job_id": parent_id, "status": "queued", "changed_lines": len(changed)}
+    return {"job_id": parent_id, "status": "queued", "changed_lines": len(missing) if missing else len(changed), "reused_lines": reused}
 
 
 @app.post("/api/projects/{project_id}/vocal-draft/postprocess")

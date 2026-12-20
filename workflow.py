@@ -123,6 +123,90 @@ def _parse_lrc(text: str, duration: float) -> list[dict[str, Any]]:
     return segments
 
 
+MAX_NORMAL_LINE_SECONDS = 30.0
+
+
+def normalize_long_segments(project: dict[str, Any], max_seconds: float = MAX_NORMAL_LINE_SECONDS) -> list[int]:
+    """Trim abnormally long LRC segments to the end of actual vocal activity.
+
+    LRC normally uses the next timestamp as a line's end; a missing line or a
+    long instrumental gap therefore turns one short lyric into a >45s segment.
+    For lines longer than max_seconds, inspect the separated vocal stem (50ms
+    RMS windows) and cut the end to the last active vocal frame plus a short
+    tail, never exceeding max_seconds. Returns the 1-based indexes modified.
+    """
+    segments = project.get("segments") or []
+    candidates = [
+        i for i, seg in enumerate(segments)
+        if float(seg.get("end", 0.0)) - float(seg.get("start", 0.0)) >= max_seconds - 1e-6
+    ]
+    if not candidates:
+        return []
+    vocals_path = project.get("vocals_path")
+    trimmed: list[int] = []
+    if not vocals_path or not Path(vocals_path).is_file():
+        for i in candidates:
+            seg = segments[i]
+            start = float(seg["start"])
+            end = float(seg["end"])
+            new_end = min(end, start + max_seconds)
+            if new_end - start >= 0.30 and new_end < end - 0.01:
+                seg["end"] = round(new_end, 3)
+                trimmed.append(i + 1)
+        return trimmed
+    with sf.SoundFile(vocals_path) as vocal_file:
+        sample_rate = vocal_file.samplerate
+        hop = max(1, int(0.05 * sample_rate))
+        for i in candidates:
+            seg = segments[i]
+            start = float(seg["start"])
+            end = float(seg["end"])
+            start_sample = max(0, int(round(start * sample_rate)))
+            end_sample = max(start_sample + 1, int(round(end * sample_rate)))
+            vocal_file.seek(start_sample)
+            chunk = vocal_file.read(max(0, end_sample - start_sample), dtype="float32", always_2d=True)
+            new_end = start + max_seconds
+            if len(chunk) > 0:
+                mono = chunk.mean(axis=1)
+                frame_count = len(mono) // hop
+                if frame_count > 0:
+                    frames = mono[: frame_count * hop].reshape(frame_count, hop)
+                    rms = np.sqrt(np.mean(frames * frames, axis=1) + 1e-12)
+                    peak = float(rms.max())
+                    if peak > 1e-4:
+                        threshold = max(0.002, peak * 0.05)
+                        active = rms >= threshold
+                        if bool(active.any()):
+                            # Walk from the first vocal activity and stop at the
+                            # first silence gap longer than 0.8s. Later vocals in
+                            # the same LRC span usually belong to a new phrase
+                            # whose timestamp was missing from the LRC.
+                            first_active = int(np.argmax(active))
+                            gap_limit = max(1, int(0.8 / 0.05))
+                            last_active = first_active
+                            silent_frames = 0
+                            frame_index = first_active
+                            while frame_index < frame_count:
+                                if active[frame_index]:
+                                    last_active = frame_index
+                                    silent_frames = 0
+                                else:
+                                    silent_frames += 1
+                                    if silent_frames > gap_limit:
+                                        break
+                                frame_index += 1
+                            active_end = (last_active + 1) * hop / sample_rate
+                            new_end = min(new_end, start + active_end + 0.35)
+            if i + 1 < len(segments):
+                next_start = float(segments[i + 1].get("start", end))
+                new_end = min(new_end, next_start - 0.02)
+            new_end = min(end, new_end)
+            if new_end - start >= 0.30 and new_end < end - 0.01:
+                seg["end"] = round(new_end, 3)
+                trimmed.append(i + 1)
+    return trimmed
+
+
 def _decode_lrc(raw: bytes) -> str:
     for encoding in ("utf-8-sig", "gb18030"):
         try:
@@ -592,6 +676,8 @@ def prepare_session(
         segments = _parse_lrc(lrc_text, duration)
         if not segments:
             raise WorkflowError("歌词识别没有生成有效的时间戳。请补充 LRC 后重试。")
+
+    normalize_long_segments({"segments": segments, "vocals_path": str(vocal_path)})
 
     # Keep the reference transcript aligned to exactly one sung phrase. A
     # fixed 7-second window can straddle two LRC lines; Plus then receives the
