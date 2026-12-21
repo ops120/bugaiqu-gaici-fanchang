@@ -1417,6 +1417,105 @@ def get_extracted_singer_vocal(extract_id: str) -> FileResponse:
     return FileResponse(str(path), media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
 
+@app.post("/api/singers/split-reference")
+async def split_singer_reference(
+    audio: UploadFile | None = File(default=None),
+    singer_id: str = Form(default=""),
+) -> dict[str, Any]:
+    temporary_path: Path | None = None
+    batch_id = uuid.uuid4().hex
+    try:
+        if audio is not None and audio.filename:
+            suffix = Path(audio.filename).suffix.lower()
+            if suffix not in SUPPORTED_AUDIO_EXTENSIONS:
+                raise HTTPException(status_code=415, detail="请上传 WAV、MP3、FLAC 或 OGG 音频。")
+            data = await audio.read(MAX_SINGER_UPLOAD_BYTES + 1)
+            if len(data) > MAX_SINGER_UPLOAD_BYTES:
+                raise HTTPException(status_code=413, detail="音频不能超过 100 MB。")
+            if not data:
+                raise HTTPException(status_code=422, detail="音频文件为空。")
+            handle = tempfile.NamedTemporaryFile(
+                prefix="split_source_", suffix=suffix,
+                dir=str(model_assets.DATA_ROOT), delete=False,
+            )
+            try:
+                handle.write(data)
+            finally:
+                handle.close()
+            temporary_path = Path(handle.name)
+            source_path = temporary_path
+            source_name = Path(audio.filename or "reference").stem
+        elif singer_id.strip():
+            profile = _load_singer(singer_id.strip())
+            source_path = Path(profile["audio_path"])
+            source_name = profile.get("name") or "singer"
+        else:
+            raise HTTPException(status_code=422, detail="请先选择要切割的参考音频。")
+        try:
+            info = sf.info(str(source_path))
+            source_audio, sample_rate = sf.read(str(source_path), dtype="float32", always_2d=True)
+        except (OSError, RuntimeError) as exc:
+            raise HTTPException(status_code=415, detail="无法读取音频，请使用 WAV、MP3、FLAC 或 OGG 文件。") from exc
+        duration = float(info.duration)
+        if duration < 3.0:
+            raise HTTPException(status_code=422, detail="参考音频至少需要 3 秒。")
+        ranges: list[tuple[float, float]] = []
+        if duration <= 20.0:
+            ranges.append((0.0, duration))
+        else:
+            cursor = 0.0
+            while cursor < duration - 1e-3:
+                end = min(cursor + 6.0, duration)
+                if duration - end < 3.0:
+                    end = duration
+                if end - cursor >= 3.0:
+                    ranges.append((cursor, end))
+                cursor = end
+        batch_dir = model_assets.DATA_ROOT / "singer_segments" / batch_id
+        batch_dir.mkdir(parents=True, exist_ok=True)
+        segments: list[dict[str, Any]] = []
+        for index, (start, end) in enumerate(ranges):
+            first = max(0, int(round(start * sample_rate)))
+            last = min(len(source_audio), int(round(end * sample_rate)))
+            if last - first < int(0.5 * sample_rate):
+                continue
+            clip = source_audio[first:last]
+            filename = f"{source_name}-片段{index + 1}.wav"
+            clip_path = batch_dir / f"segment_{index + 1:02d}.wav"
+            sf.write(str(clip_path), np.clip(clip, -1.0, 1.0), sample_rate, subtype="PCM_16")
+            segments.append({
+                "index": index,
+                "start": round(start, 2),
+                "end": round(end, 2),
+                "duration": round((last - first) / sample_rate, 2),
+                "filename": filename,
+                "audio_url": f"/api/singers/split-reference/{batch_id}/{index}",
+            })
+        if not segments:
+            raise HTTPException(status_code=422, detail="音频太短，无法切出有效片段。")
+        return {
+            "batch_id": batch_id,
+            "source_name": source_name,
+            "duration": round(duration, 2),
+            "segments": segments,
+        }
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+
+
+@app.get("/api/singers/split-reference/{batch_id}/{segment_index}")
+def get_singer_reference_segment(batch_id: str, segment_index: int) -> FileResponse:
+    if len(batch_id) != 32 or any(ch not in "0123456789abcdef" for ch in batch_id.lower()):
+        raise HTTPException(status_code=404, detail="找不到片段。")
+    if segment_index < 0 or segment_index > 1000:
+        raise HTTPException(status_code=404, detail="找不到片段。")
+    path = model_assets.DATA_ROOT / "singer_segments" / batch_id / f"segment_{segment_index + 1:02d}.wav"
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="片段不存在或已过期，请重新切割。")
+    return FileResponse(str(path), media_type="audio/wav", headers={"Cache-Control": "no-store"})
+
+
 @app.post("/api/singers/transcribe")
 async def transcribe_singer_audio(
     audio: UploadFile | None = File(default=None),

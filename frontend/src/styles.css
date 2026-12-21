@@ -891,3 +891,16 @@ a.nav-item { text-decoration: none; }
 .singer-audio-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .singer-audio-actions > small { color: #77788c; font-size: 13px; }
 .singer-extract-button { min-height: 30px; padding: 0 10px; font-size: 14px; }
+
+
+/* 歌手管理：参考音频自动切割选段 */
+.singer-segments { margin-top: 10px; padding: 10px; border: 1px solid rgba(183,165,255,.18); border-radius: 9px; background: rgba(10,10,22,.45); }
+.singer-segments-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.singer-segments-head b { color: #d8d2ef; font-size: 15px; }
+.singer-segments-head small { color: #8d8aa6; font-size: 13px; }
+.singer-segment-list { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow: auto; }
+.singer-segment-item { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px; border: 1px solid rgba(255,255,255,.07); border-radius: 8px; background: rgba(255,255,255,.02); }
+.singer-segment-info { display: flex; flex-direction: column; gap: 2px; min-width: 120px; flex: 0 0 auto; }
+.singer-segment-info b { color: #e2dff0; font-size: 14px; }
+.singer-segment-info span { color: #8d8aa6; font-size: 12px; font-family: var(--mono); }
+.singer-segment-item audio { flex: 1 1 160px; min-width: 120px; height: 34px; }

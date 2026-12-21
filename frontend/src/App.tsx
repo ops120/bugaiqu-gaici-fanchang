@@ -13,8 +13,9 @@ const LOCAL_PROJECT_KEY = 'yingstudio:last-project';
 const LOCAL_SINGER_KEY = 'yingstudio:last-singer';
 const SETUP_DISMISSED_KEY = 'yingstudio:model-setup-dismissed';
 const GITHUB_URL = 'https://github.com/ops120/bugaiqu-gaici-fanchang';
-const APP_VERSION = 'v1.3';
+const APP_VERSION = 'v1.4';
 const CHANGELOG = [
+  { version: 'v1.4', date: '2026-12-21', items: ['歌手管理新增参考音频自动切割：超长音频自动切成约 6 秒片段，可试听后选择需要的段'] },
   { version: 'v1.3', date: '2026-12-21', items: ['歌手管理新增「一键取干声」：使用 BS-RoFormer（Vocals SDR 12.9）从歌曲中提取干净干声，并直接设为参考音频', '修复干声提取为静音的问题（固定 rotary-embedding-torch==0.6.1 兼容版本）'] },
   { version: 'v1.2', date: '2026-12-21', items: ['侧边栏与更新日志中新增 GitHub 仓库地址入口', '新增更新日志弹窗，可查看各版本更新内容'] },
   { version: 'v1.1', date: '2026-12-21', items: ['歌手管理新增可选「自动识别歌词」，使用本地 Whisper large-v3 识别参考音频歌词（可编辑校对）'] },
@@ -215,6 +216,8 @@ function App() {
   const [singerSaving, setSingerSaving] = useState(false);
   const [singerTranscribing, setSingerTranscribing] = useState(false);
   const [singerExtracting, setSingerExtracting] = useState(false);
+  const [singerSegments, setSingerSegments] = useState<{ batchId: string; sourceName: string; segments: { index: number; start: number; end: number; duration: number; filename: string; audio_url: string }[] } | null>(null);
+  const [singerSegmentBusy, setSingerSegmentBusy] = useState(false);
   const [singerError, setSingerError] = useState('');
   const [projectSingerSaving, setProjectSingerSaving] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -748,6 +751,8 @@ function App() {
     setSingerAudioFile(null);
     setSingerTranscribing(false);
     setSingerExtracting(false);
+    setSingerSegments(null);
+    setSingerSegmentBusy(false);
     if (singerAudioInput.current) singerAudioInput.current.value = '';
   };
 
@@ -758,8 +763,60 @@ function App() {
     setSingerAudioFile(null);
     setSingerTranscribing(false);
     setSingerExtracting(false);
+    setSingerSegments(null);
+    setSingerSegmentBusy(false);
     setSingerError('');
     if (singerAudioInput.current) singerAudioInput.current.value = '';
+  };
+
+  const splitSingerReference = async (sourceFile?: File | null) => {
+    const file = sourceFile === undefined ? singerAudioFile : sourceFile;
+    if (!file && !editingSingerId) {
+      setSingerError('请先选择要切割的音频文件。');
+      return;
+    }
+    setSingerSegmentBusy(true);
+    setSingerError('');
+    try {
+      const result = await api.splitSingerReference(file, editingSingerId || undefined);
+      if (result.segments.length <= 1 && result.duration <= 20) {
+        setSingerSegments(null);
+        setToast(`音频长度 ${result.duration.toFixed(1)} 秒，在 3–20 秒范围内，可直接使用。`);
+        window.setTimeout(() => setToast(''), 4200);
+        return;
+      }
+      setSingerSegments({
+        batchId: result.batch_id,
+        sourceName: result.source_name,
+        segments: result.segments,
+      });
+      setToast(`已自动切成 ${result.segments.length} 段，请在下方试听并选择需要的片段。`);
+      window.setTimeout(() => setToast(''), 5200);
+    } catch (cause) {
+      setSingerError(cause instanceof Error ? cause.message : '自动切割参考音频失败。');
+    } finally {
+      setSingerSegmentBusy(false);
+    }
+  };
+
+  const chooseSingerSegment = async (segment: { index: number; filename: string; audio_url: string }) => {
+    setSingerSegmentBusy(true);
+    setSingerError('');
+    try {
+      const response = await fetch(segment.audio_url);
+      if (!response.ok) throw new Error('读取选中片段失败，请重新切割。');
+      const blob = await response.blob();
+      const file = new File([blob], segment.filename || '参考片段.wav', { type: 'audio/wav' });
+      setSingerAudioFile(file);
+      if (singerAudioInput.current) singerAudioInput.current.value = '';
+      setSingerSegments(null);
+      setToast(`已选用片段 ${segment.index + 1}，可继续点「自动识别歌词」或保存歌手资料。`);
+      window.setTimeout(() => setToast(''), 5200);
+    } catch (cause) {
+      setSingerError(cause instanceof Error ? cause.message : '选用片段失败。');
+    } finally {
+      setSingerSegmentBusy(false);
+    }
   };
 
   const extractSingerVocal = async () => {
@@ -777,8 +834,10 @@ function App() {
       const file = new File([blob], result.filename || '干声.wav', { type: 'audio/wav' });
       setSingerAudioFile(file);
       if (singerAudioInput.current) singerAudioInput.current.value = '';
-      setToast('干声提取完成，已设为参考音频；可继续点「自动识别歌词」。');
-      window.setTimeout(() => setToast(''), 5200);
+      setSingerSegments(null);
+      setToast('干声提取完成；如果音频超过 20 秒，会自动切割供你选择片段。');
+      window.setTimeout(() => setToast(''), 4200);
+      await splitSingerReference(file);
     } catch (cause) {
       setSingerError(cause instanceof Error ? cause.message : '一键取干声失败。');
     } finally {
@@ -1614,7 +1673,7 @@ function App() {
               <div className="singer-form-title"><b>{editingSingerId ? '编辑歌手资料' : '添加歌手'}</b>{editingSingerId && <button type="button" className="text-button" onClick={resetSingerForm}>取消编辑</button>}</div>
               <label>歌手名称<input value={singerName} maxLength={50} onChange={(event) => setSingerName(event.target.value)} placeholder="例如：主唱 A" /></label>
               <div className="singer-lyrics-field"><div className="singer-lyrics-head"><span>参考音频中的歌词</span><button type="button" className="button button-quiet singer-transcribe-button" onClick={() => void transcribeSingerReference()} disabled={singerTranscribing || singerExtracting || (!singerAudioFile && !editingSingerId)} title="使用本地 Whisper 自动识别参考音频中的歌词">{singerTranscribing ? <LoaderCircle size={13} className="spin" /> : <Sparkles size={13} />}{singerTranscribing ? '识别中…' : '自动识别歌词'}</button></div><textarea value={singerReferenceText} maxLength={500} onChange={(event) => setSingerReferenceText(event.target.value)} placeholder="请填写参考音频里实际唱出的歌词，也可点上方「自动识别歌词」" rows={3} /></div>
-              <div className="singer-audio-field"><span>清晰的独唱参考音频</span><small>{editingSingerId ? '不选新文件则保留原音频' : '建议 5–7 秒，接受 3–20 秒；也可以上传带伴奏歌曲，先一键取干声'}</small><input ref={singerAudioInput} type="file" accept=".wav,.mp3,.flac,.ogg,audio/*" onChange={(event) => setSingerAudioFile(event.target.files?.[0] || null)} /><small>{singerAudioFile ? singerAudioFile.name : editingSingerId ? '未选择替换文件' : 'WAV / MP3 / FLAC / OGG'}</small><div className="singer-audio-actions"><button type="button" className="button button-quiet singer-extract-button" onClick={() => void extractSingerVocal()} disabled={singerExtracting || singerTranscribing || (!singerAudioFile && !editingSingerId)} title="使用 BS-RoFormer（Vocals SDR 12.9）从音频中提取干净干声">{singerExtracting ? <LoaderCircle size={13} className="spin" /> : <Sparkles size={13} />}{singerExtracting ? '正在提取干声…' : '一键取干声'}</button><small>BS-RoFormer 人声分离 · 提取后自动设为参考音频</small></div></div>
+              <div className="singer-audio-field"><span>清晰的独唱参考音频</span><small>{editingSingerId ? '不选新文件则保留原音频' : '建议 5–7 秒，接受 3–20 秒；也可以上传带伴奏歌曲，先一键取干声'}</small><input ref={singerAudioInput} type="file" accept=".wav,.mp3,.flac,.ogg,audio/*" onChange={(event) => setSingerAudioFile(event.target.files?.[0] || null)} /><small>{singerAudioFile ? singerAudioFile.name : editingSingerId ? '未选择替换文件' : 'WAV / MP3 / FLAC / OGG'}</small><div className="singer-audio-actions"><button type="button" className="button button-quiet singer-extract-button" onClick={() => void extractSingerVocal()} disabled={singerExtracting || singerTranscribing || singerSegmentBusy || (!singerAudioFile && !editingSingerId)} title="使用 BS-RoFormer（Vocals SDR 12.9）从音频中提取干净干声">{singerExtracting ? <LoaderCircle size={13} className="spin" /> : <Sparkles size={13} />}{singerExtracting ? '正在提取干声…' : '一键取干声'}</button><button type="button" className="button button-quiet singer-extract-button" onClick={() => void splitSingerReference()} disabled={singerExtracting || singerTranscribing || singerSegmentBusy || (!singerAudioFile && !editingSingerId)} title="把音频自动切成约 6 秒的片段，试听后选择需要的段">{singerSegmentBusy ? <LoaderCircle size={13} className="spin" /> : <FileText size={13} />}{singerSegmentBusy ? '正在切割…' : '自动切割选段'}</button><small>BS-RoFormer 人声分离 · 超过 20 秒自动切割选段</small></div>{singerSegments && <div className="singer-segments"><div className="singer-segments-head"><b>选择参考片段</b><small>共 {singerSegments.segments.length} 段 · 建议 5–7 秒</small></div><div className="singer-segment-list">{singerSegments.segments.map((segment) => <div className="singer-segment-item" key={segment.index}><div className="singer-segment-info"><b>片段 {segment.index + 1}</b><span>{formatClock(segment.start)} – {formatClock(segment.end)} · {segment.duration.toFixed(1)} 秒</span></div><audio controls preload="none" src={segment.audio_url} /><button type="button" className="button button-quiet" onClick={() => void chooseSingerSegment(segment)} disabled={singerSegmentBusy}>选用此段</button></div>)}</div></div>}</div>
               <button className="button button-primary singer-save-button" type="submit" disabled={singerSaving}>{singerSaving ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />}{singerSaving ? '保存中…' : '保存歌手资料'}</button>
               <p className="singer-form-tip">歌手资料仅保存在本机。工程选用后会保存一份独立副本，后续片段固定使用它。</p>
             </form>
