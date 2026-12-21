@@ -1,5 +1,7 @@
 # Docker 部署（CUDA 12.1 / PyTorch 2.4.0）
 
+> **状态确认**：本 Docker 版本目前只完成文件编写与静态检查，**尚未在实际 Docker 主机上执行 `docker build` / `docker compose up` 验证**（本次实战环境是无 Docker 的容器）。已实战验证的方案见 [`../docs/PRACTICED_DEPLOYMENT_CN.md`](../docs/PRACTICED_DEPLOYMENT_CN.md)。
+
 这是本项目新增的 Docker 版本，与容器内直接部署的验证环境保持一致：**Python 3.11 + PyTorch 2.4.0 + CUDA 12.1**，兼容最高支持 CUDA 12.2 的显卡驱动（例如 535 系列驱动），也适用于更新驱动 / 更高 CUDA 的机器。
 
 ## 前置条件

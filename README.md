@@ -75,6 +75,22 @@
 
 ---
 
+## ✅ 已实战验证的部署方式（非 Docker，确认可用）
+
+以下方案已在云 GPU 容器内**实际验证通过**（不是估算）：
+
+- 环境：NVIDIA RTX 3090 24GB、驱动 535.183.06（CUDA 12.2）、Ubuntu 22.04 容器、Python 3.11 + PyTorch 2.4.0+cu121
+- 方式：**不使用 Docker**，容器内直接运行本仓库源码 + 固定 commit 的 YingMusic-Singer-Plus 源码 + 本地 venv
+- 验证结果：官方样例 MP3 上传 → 人声/伴奏分离 → 3 句改词 → 单句试听 → 32 步整首生成 → 混音成最终 WAV 全部成功
+- 同时验证：批量改词、导出改词 LRC、GPU 利用率显示、超长句自动截断、失败重试复用 37 句缓存
+
+完整实战步骤、命令、模型国内地址、踩坑与验证产物见：
+**[`docs/PRACTICED_DEPLOYMENT_CN.md`](docs/PRACTICED_DEPLOYMENT_CN.md)**
+
+> 下方“快速开始”就是这套已验证流程的整理版；Docker 部分为新增备用方式，见后文说明。
+
+---
+
 ## 🚀 快速开始
 
 ### 1. 获取代码
@@ -255,7 +271,9 @@ ssh -p <SSH端口> -L 23253:127.0.0.1:23253 root@<主机IP>
 
 ---
 
-## 🐳 Docker 部署（新增，CUDA 12.1 / 兼容驱动 12.2）
+## 🐳 Docker 部署（新增，⚠️ 尚未实际构建验证）
+
+> **确认状态**：当前实战环境本身是无 Docker 的容器，因此 `docker/` 下的 Dockerfile / compose **只按已验证的 Python 3.11 + PyTorch 2.4.0 + CUDA 12.1 环境编写并做了静态检查，还没有真正执行过 `docker build` / `docker compose up`**。如果你是第一次用，请先在有 Docker 的机器上构建，遇到依赖/网络报错按日志调整；已 100% 实战验证的仍是上面的容器内直接部署方案。
 
 仓库新增了一套 Docker 配置：`docker/Dockerfile` + `docker/docker-compose.yml`，使用 **Python 3.11 + PyTorch 2.4.0 + CUDA 12.1**（兼容最高 CUDA 12.2 的驱动，例如 535 系列驱动）。
 
