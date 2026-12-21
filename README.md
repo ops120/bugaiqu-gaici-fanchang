@@ -255,6 +255,27 @@ ssh -p <SSH端口> -L 23253:127.0.0.1:23253 root@<主机IP>
 
 ---
 
+## 🐳 Docker 部署（新增，CUDA 12.1 / 兼容驱动 12.2）
+
+仓库新增了一套 Docker 配置：`docker/Dockerfile` + `docker/docker-compose.yml`，使用 **Python 3.11 + PyTorch 2.4.0 + CUDA 12.1**（兼容最高 CUDA 12.2 的驱动，例如 535 系列驱动）。
+
+```bash
+cd /path/to/bugaiqu-gaici-fanchang
+
+# 可选：指定数据目录（默认仓库根目录下 ./data）
+export SONG_OF_THESEUS_DATA=$PWD/data
+
+docker compose -f docker/docker-compose.yml up -d --build
+```
+
+访问：`http://localhost:23253`。  
+模型放到 `./data/models/`（结构同下文直接部署；国内建议用 ModelScope 提前下载好），详见 [`docker/README.md`](docker/README.md)。  
+构建参数支持国内源（npmmirror、清华 PyPI），以及覆盖 `PLUS_REPO_URL` 解决 GitHub 访问问题。
+
+> 说明：仓库根目录原有 `Dockerfile` / `deploy/` 是上游 CUDA 12.8.1 版本，已保留；新增的 `docker/` 版本兼容 CUDA 12.2 驱动环境。两者不要同时占用 23253 端口。
+
+---
+
 ## 🎯 使用流程
 
 1. **新建逐句改唱**：上传音频（WAV / MP3 / FLAC / OGG，2 秒–10 分钟，≤300MB）。
