@@ -171,7 +171,11 @@ curl -L --retry 3 -C - -o "$MODEL_ROOT/torch/hub/checkpoints/955717e8-8726e21a.t
 
 ```bash
 pip --python "$DATA_ROOT/venv/bin/python" install -i https://pypi.tuna.tsinghua.edu.cn/simple --no-deps audio-separator==0.49.1
-pip --python "$DATA_ROOT/venv/bin/python" install -i https://pypi.tuna.tsinghua.edu.cn/simple ml_collections beartype pydub resampy samplerate pyyaml diffq
+pip --python "$DATA_ROOT/venv/bin/python" install -i https://pypi.tuna.tsinghua.edu.cn/simple \
+  -r requirements-vocal-extractor.txt
+
+# 关键：audio-separator 需要 rotary-embedding-torch<0.7；
+# 若保留 0.8.x，BS-RoFormer 会把干声输出成静音（Whisper 随后会误识别成 "you Thank you." 之类）
 
 mkdir -p "$MODEL_ROOT/audio-separator"
 # 国内 hf-mirror 下载（约 610MB）

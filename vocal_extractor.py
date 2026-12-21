@@ -5,6 +5,9 @@ import os
 import shutil
 from pathlib import Path
 
+import numpy as np
+import soundfile as sf
+
 import model_assets
 
 MODEL_FILENAME = "model_bs_roformer_ep_317_sdr_12.9755.ckpt"
@@ -81,4 +84,14 @@ def extract_dry_vocal(input_path: Path, output_dir: Path) -> Path:
         vocal = next((path for path in candidates if "vocal" in path.name.lower()), None)
     if vocal is None:
         raise VocalExtractionError("干声提取完成，但没有找到人声输出文件。")
+    try:
+        audio, _ = sf.read(str(vocal), dtype="float32", always_2d=True)
+        if len(audio) == 0 or float(np.max(np.abs(audio))) < 1e-5:
+            raise VocalExtractionError(
+                "干声提取结果为人声静音（请检查 audio-separator 与 rotary-embedding-torch==0.6.1 是否兼容）"
+            )
+    except VocalExtractionError:
+        raise
+    except Exception:
+        pass
     return vocal

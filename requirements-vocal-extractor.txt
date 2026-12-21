@@ -1,0 +1,15 @@
+# Optional: one-click dry vocal extraction (singer manager)
+# Install with --no-deps for audio-separator to avoid upgrading the main torch/numpy stack:
+#   pip --python <venv>/bin/python install --no-deps audio-separator==0.49.1
+#   pip --python <venv>/bin/python install -r requirements-vocal-extractor.txt
+# IMPORTANT: audio-separator requires rotary-embedding-torch<0.7; using 0.8.x makes BS-RoFormer
+# output a silent vocal stem. YingMusic itself uses x_transformers' own RotaryEmbedding.
+audio-separator==0.49.1
+rotary-embedding-torch==0.6.1
+ml_collections
+beartype
+pydub
+resampy
+samplerate
+pyyaml
+diffq

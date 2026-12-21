@@ -15,7 +15,7 @@ const SETUP_DISMISSED_KEY = 'yingstudio:model-setup-dismissed';
 const GITHUB_URL = 'https://github.com/ops120/bugaiqu-gaici-fanchang';
 const APP_VERSION = 'v1.3';
 const CHANGELOG = [
-  { version: 'v1.3', date: '2026-12-21', items: ['歌手管理新增「一键取干声」：使用 BS-RoFormer（Vocals SDR 12.9）从歌曲中提取干净干声，并直接设为参考音频'] },
+  { version: 'v1.3', date: '2026-12-21', items: ['歌手管理新增「一键取干声」：使用 BS-RoFormer（Vocals SDR 12.9）从歌曲中提取干净干声，并直接设为参考音频', '修复干声提取为静音的问题（固定 rotary-embedding-torch==0.6.1 兼容版本）'] },
   { version: 'v1.2', date: '2026-12-21', items: ['侧边栏与更新日志中新增 GitHub 仓库地址入口', '新增更新日志弹窗，可查看各版本更新内容'] },
   { version: 'v1.1', date: '2026-12-21', items: ['歌手管理新增可选「自动识别歌词」，使用本地 Whisper large-v3 识别参考音频歌词（可编辑校对）'] },
   { version: 'v1.0', date: '2026-12-20', items: ['新增批量改唱 · 一键导入歌词（支持 TXT / LRC）', '新增导出改词 LRC（保留原句起唱时间戳）', '本地引擎面板新增 GPU 利用率显示', '界面字体放大与左侧栏加宽，提升可读性', '超长句自动截断（按人声活跃区间，最大 30 秒）', '失败/重试时按句复用已完成分句缓存，不再全部重跑'] },
