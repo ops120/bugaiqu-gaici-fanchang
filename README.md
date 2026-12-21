@@ -303,7 +303,7 @@ docker compose -f deploy/compose.yaml up -d
 ```
 
 - 上游 Docker 详细说明见 [`deploy/README.md`](deploy/README.md)
-- 状态说明：该 Docker 方案来自上游原始实现，当前云容器环境无 Docker，未在本机重新执行构建验证；已 100% 实战验证的仍是上文容器内直接部署方案。
+- ⚠️ **Docker 方案未实测**：当前环境没有 Docker，未执行过 `docker build` / `docker compose up`，因此不能确认镜像可构建或可运行；只做了静态核对（依赖未变、代码可编译、启动目录已修正）。已实际验证的是上文非 Docker 容器内直接部署方案。
 
 ---
 
