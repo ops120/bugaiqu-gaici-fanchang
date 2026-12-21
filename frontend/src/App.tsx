@@ -3,7 +3,7 @@ import {
   AudioLines, Check, ChevronDown, ChevronRight, Clock3, Cpu,
   Download, FileAudio, FileMusic, FileText, Headphones, LoaderCircle, Music2, Pause, Play, Plus,
   Copy, FolderOpen, Home, Mic2, Pencil, Radio, RefreshCw, Sparkles, Square, Trash2, Upload, Volume2, VolumeX, WandSparkles, X,
-  Settings2,
+  Settings2, Github,
 } from 'lucide-react';
 import { api, uploadProject, watchJob } from './api';
 import type { Health, Job, Project, SetupModels, SetupModel, SingerProfile, WorkspaceSummary } from './types';
@@ -12,6 +12,13 @@ import MidiStudio from './MidiStudio';
 const LOCAL_PROJECT_KEY = 'yingstudio:last-project';
 const LOCAL_SINGER_KEY = 'yingstudio:last-singer';
 const SETUP_DISMISSED_KEY = 'yingstudio:model-setup-dismissed';
+const GITHUB_URL = 'https://github.com/ops120/bugaiqu-gaici-fanchang';
+const APP_VERSION = 'v1.2';
+const CHANGELOG = [
+  { version: 'v1.2', date: '2026-12-21', items: ['侧边栏与更新日志中新增 GitHub 仓库地址入口', '新增更新日志弹窗，可查看各版本更新内容'] },
+  { version: 'v1.1', date: '2026-12-21', items: ['歌手管理新增可选「自动识别歌词」，使用本地 Whisper large-v3 识别参考音频歌词（可编辑校对）'] },
+  { version: 'v1.0', date: '2026-12-20', items: ['新增批量改唱 · 一键导入歌词（支持 TXT / LRC）', '新增导出改词 LRC（保留原句起唱时间戳）', '本地引擎面板新增 GPU 利用率显示', '界面字体放大与左侧栏加宽，提升可读性', '超长句自动截断（按人声活跃区间，最大 30 秒）', '失败/重试时按句复用已完成分句缓存，不再全部重跑'] },
+];
 const TERMINAL = ['succeeded', 'failed', 'canceled'];
 const lyricsDraftKey = (id: string) => `yingstudio:lyrics:${id}`;
 const originalLyricsDraftKey = (id: string) => `yingstudio:lyrics-original:${id}`;
@@ -174,6 +181,7 @@ function App() {
   const [health, setHealth] = useState<Health | null>(null);
   const [setupModels, setSetupModels] = useState<SetupModels | null>(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [showChangelog, setShowChangelog] = useState(false);
   const [setupError, setSetupError] = useState('');
   const [setupActionId, setSetupActionId] = useState('');
   const [setupUploadProgress, setSetupUploadProgress] = useState<Record<string, number>>({});
@@ -1380,17 +1388,19 @@ function App() {
           </div>
 
           <div className="rail-bottom">
+            <a className="nav-item" href={GITHUB_URL} target="_blank" rel="noreferrer" title={GITHUB_URL}><Github size={17} /><span>GitHub 仓库</span></a>
+            <button className="nav-item" onClick={() => setShowChangelog(true)}><FileText size={17} /><span>更新日志</span></button>
             <button className="nav-item settings-nav-item" onClick={openSettings}><Settings2 size={17} /><span>设置与模型</span>{setupModels && !setupModels.ready && <i aria-label="模型待安装" />}</button>
             <div className="rail-version"><span className="version-wave"><AudioLines size={14} /></span><div><b>Song of Theseus</b><small>LOCAL SINGING WORKSTATION</small></div></div>
           </div>
         </>}
-        {collapsed && <div className="collapsed-nav"><button className={`nav-item ${showHome ? 'nav-active' : ''}`} aria-label="工作区首页" onClick={goHome}><Home size={18} /></button><button className={`nav-item ${!showHome && workspace === 'rewrite' ? 'nav-active' : ''}`} aria-label="逐句改唱" onClick={() => { setWorkspace('rewrite'); setShowHome(false); }}><Music2 size={18} /></button><button className={`nav-item ${!showHome && workspace === 'midi' ? 'nav-active' : ''}`} aria-label="MIDI 填词" onClick={() => { setWorkspace('midi'); setShowHome(false); }}><FileMusic size={18} /></button><button className="nav-item" aria-label="歌手管理" onClick={openSingerManager}><Mic2 size={18} /></button><button className="nav-item" aria-label="设置与模型" onClick={openSettings}><Settings2 size={18} />{setupModels && !setupModels.ready && <i />}</button></div>}
+        {collapsed && <div className="collapsed-nav"><button className={`nav-item ${showHome ? 'nav-active' : ''}`} aria-label="工作区首页" onClick={goHome}><Home size={18} /></button><button className={`nav-item ${!showHome && workspace === 'rewrite' ? 'nav-active' : ''}`} aria-label="逐句改唱" onClick={() => { setWorkspace('rewrite'); setShowHome(false); }}><Music2 size={18} /></button><button className={`nav-item ${!showHome && workspace === 'midi' ? 'nav-active' : ''}`} aria-label="MIDI 填词" onClick={() => { setWorkspace('midi'); setShowHome(false); }}><FileMusic size={18} /></button><button className="nav-item" aria-label="歌手管理" onClick={openSingerManager}><Mic2 size={18} /></button><a className="nav-item" aria-label="GitHub 仓库" href={GITHUB_URL} target="_blank" rel="noreferrer" title={GITHUB_URL}><Github size={18} /></a><button className="nav-item" aria-label="更新日志" onClick={() => setShowChangelog(true)}><FileText size={18} /></button><button className="nav-item" aria-label="设置与模型" onClick={openSettings}><Settings2 size={18} />{setupModels && !setupModels.ready && <i />}</button></div>}
       </aside>
 
       <main className="main-area">
         <header className="topbar">
           <div className="topbar-leading"><button className="home-shortcut" onClick={goHome} aria-label="返回工作区首页"><Home size={14} /></button><div className="breadcrumb"><span>SONG OF THESEUS</span><ChevronRight size={13} /><b>{showHome ? '工作区中心' : workspace === 'midi' ? 'MIDI 填词' : '逐句改唱'}</b></div></div>
-          <div className="topbar-right"><span className="local-badge"><span />本地运行 · Powered by Stability AI</span><span className="top-divider" /><span className="build-badge">V1.0 <Sparkles size={12} /></span></div>
+          <div className="topbar-right"><span className="local-badge"><span />本地运行 · Powered by Stability AI</span><span className="top-divider" /><span className="build-badge">{APP_VERSION} <Sparkles size={12} /></span></div>
         </header>
 
         <div className="content-wrap">
@@ -1614,6 +1624,25 @@ function App() {
             <button type="button" className="button button-quiet" onClick={() => { setShowBatchImport(false); setBatchError(''); }}>取消</button>
             <button type="button" className="button button-quiet" onClick={() => void applyBatchImport(false)} disabled={!parseBatchLyrics(batchLyricsText).length}>仅导入歌词</button>
             <button type="button" className="button button-primary" onClick={() => void applyBatchImport(true)} disabled={!parseBatchLyrics(batchLyricsText).length || generationBusy || timingLocked}><WandSparkles size={14} />导入并批量改唱</button>
+          </div>
+        </section>
+      </div>}
+      {showChangelog && <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowChangelog(false); }}>
+        <section className="panel changelog-modal" role="dialog" aria-modal="true" aria-label="更新日志">
+          <div className="singer-modal-heading">
+            <div><div className="step-chip"><FileText size={13} /> CHANGELOG · 更新日志</div><h2>更新日志</h2><p>当前版本 {APP_VERSION} · 基于开源的 Song of Theseus 与 YingMusic-Singer-Plus 构建。</p></div>
+            <button className="icon-button" aria-label="关闭更新日志" onClick={() => setShowChangelog(false)}><X size={16} /></button>
+          </div>
+          <div className="changelog-list">
+            {CHANGELOG.map((entry) => <article className="changelog-entry" key={entry.version}>
+              <div className="changelog-entry-head"><b>{entry.version}</b><span>{entry.date}</span></div>
+              <ul>{entry.items.map((item) => <li key={item}>{item}</li>)}</ul>
+            </article>)}
+          </div>
+          <div className="changelog-footer">
+            <a className="button button-quiet" href={GITHUB_URL} target="_blank" rel="noreferrer"><Github size={14} />GitHub 仓库</a>
+            <span className="changelog-url">{GITHUB_URL}</span>
+            <button className="text-button" onClick={() => setShowChangelog(false)}>关闭</button>
           </div>
         </section>
       </div>}

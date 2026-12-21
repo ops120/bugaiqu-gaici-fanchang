@@ -872,3 +872,16 @@ button, input, textarea { font-size: 16px; }
 .singer-lyrics-field textarea { width: 100%; border: 1px solid rgba(255,255,255,.1); border-radius: 8px; outline: 0; background: rgba(0,0,0,.19); color: #e5e1ef; padding: 9px 10px; font: 15px/1.6 var(--display); min-height: 72px; resize: vertical; }
 .singer-lyrics-field textarea:focus { border-color: rgba(183,165,255,.42); }
 .singer-lyrics-field textarea::placeholder { color: #656577; }
+
+
+/* 更新日志弹窗与 GitHub 入口 */
+.changelog-modal { width: min(100%, 720px); max-height: min(88vh, 820px); overflow: auto; padding: 23px; border-color: rgba(183,165,255,.2); box-shadow: 0 30px 100px rgba(0,0,0,.6), inset 0 1px rgba(255,255,255,.035); }
+.changelog-list { display: flex; flex-direction: column; gap: 14px; margin-top: 16px; }
+.changelog-entry { border: 1px solid rgba(255,255,255,.08); border-radius: 10px; padding: 13px 15px; background: rgba(4,5,10,.18); }
+.changelog-entry-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 7px; }
+.changelog-entry-head b { color: #b7a5ff; font-size: 17px; }
+.changelog-entry-head span { color: #858398; font-size: 14px; font-family: var(--mono); }
+.changelog-entry ul { margin: 0; padding-left: 20px; color: #cfcbe0; font-size: 15px; line-height: 1.75; }
+.changelog-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.065); }
+.changelog-url { color: #858398; font-size: 13px; word-break: break-all; flex: 1 1 auto; }
+a.nav-item { text-decoration: none; }
