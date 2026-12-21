@@ -25,6 +25,7 @@
 - **后处理**：人声音量统一（LUFS）、降噪、伴奏音量调节与重新混音
 
 ### 本项目新增/增强
+- **一键取干声**：歌手管理支持上传带伴奏歌曲后一键提取干净干声（audio-separator + BS-RoFormer，Vocals SDR 12.9），提取结果自动设为歌手参考音频，可继续自动识别歌词
 - **批量改唱 · 一键导入歌词**：粘贴 TXT/纯文本歌词或导入 `.txt` / `.lrc` 文件（自动去除时间戳），一次填入全部句子；支持“仅导入歌词”或“导入并批量改唱”
 - **导出改词 LRC**：一键导出修改后的全部歌词（保留原句起唱时间戳）
 - **GPU 利用率显示**：左侧「本地引擎」卡片实时显示 GPU 利用率（`nvidia-smi`）
@@ -163,6 +164,22 @@ curl -L --retry 3 -C - -o "$MODEL_ROOT/torch/hub/checkpoints/955717e8-8726e21a.t
 - `955717e8-8726e21a.th`：84,141,911 字节
 
 > 也可以用 `/api/setup/models/{id}/upload` 或页面设置页手动上传模型文件。
+
+### 4.1 可选：一键取干声模型（BS-RoFormer）
+
+歌手管理里的「一键取干声」使用 [python-audio-separator](https://github.com/nomadkaraoke/python-audio-separator) + 当前 vocals SDR 最高的 BS-RoFormer 模型：
+
+```bash
+pip --python "$DATA_ROOT/venv/bin/python" install -i https://pypi.tuna.tsinghua.edu.cn/simple --no-deps audio-separator==0.49.1
+pip --python "$DATA_ROOT/venv/bin/python" install -i https://pypi.tuna.tsinghua.edu.cn/simple ml_collections beartype pydub resampy samplerate pyyaml diffq
+
+mkdir -p "$MODEL_ROOT/audio-separator"
+# 国内 hf-mirror 下载（约 610MB）
+curl -L --retry 3 -C - -o "$MODEL_ROOT/audio-separator/model_bs_roformer_ep_317_sdr_12.9755.ckpt" \
+  "https://hf-mirror.com/1Mohammad/model_bs_roformer/resolve/main/model_bs_roformer_ep_317_sdr_12.9755.ckpt"
+```
+
+> 模型配置 yaml 与 `download_checks.json` 已内置在仓库 `resources/audio-separator/`，程序首次取干声时会自动复制到模型目录，无需访问 GitHub。
 
 ### 5. 安装 Python 依赖
 

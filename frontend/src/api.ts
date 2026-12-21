@@ -56,6 +56,12 @@ export const api = {
   project: (id: string) => request<Project>(`/api/projects/${id}`),
   midiProject: (id: string) => request<MidiProject>(`/api/midi-projects/${id}`),
   singers: () => request<SingerProfile[]>('/api/singers'),
+  extractSingerVocal: (audio: File | null, singerId?: string) => {
+    const form = new FormData();
+    if (audio) form.append('audio', audio);
+    if (singerId) form.append('singer_id', singerId);
+    return request<{ temp_id: string; filename: string; audio_url: string }>('/api/singers/extract-vocal', { method: 'POST', body: form });
+  },
   transcribeSinger: (audio: File | null, singerId?: string) => {
     const form = new FormData();
     if (audio) form.append('audio', audio);

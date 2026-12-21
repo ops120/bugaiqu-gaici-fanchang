@@ -13,8 +13,9 @@ const LOCAL_PROJECT_KEY = 'yingstudio:last-project';
 const LOCAL_SINGER_KEY = 'yingstudio:last-singer';
 const SETUP_DISMISSED_KEY = 'yingstudio:model-setup-dismissed';
 const GITHUB_URL = 'https://github.com/ops120/bugaiqu-gaici-fanchang';
-const APP_VERSION = 'v1.2';
+const APP_VERSION = 'v1.3';
 const CHANGELOG = [
+  { version: 'v1.3', date: '2026-12-21', items: ['歌手管理新增「一键取干声」：使用 BS-RoFormer（Vocals SDR 12.9）从歌曲中提取干净干声，并直接设为参考音频'] },
   { version: 'v1.2', date: '2026-12-21', items: ['侧边栏与更新日志中新增 GitHub 仓库地址入口', '新增更新日志弹窗，可查看各版本更新内容'] },
   { version: 'v1.1', date: '2026-12-21', items: ['歌手管理新增可选「自动识别歌词」，使用本地 Whisper large-v3 识别参考音频歌词（可编辑校对）'] },
   { version: 'v1.0', date: '2026-12-20', items: ['新增批量改唱 · 一键导入歌词（支持 TXT / LRC）', '新增导出改词 LRC（保留原句起唱时间戳）', '本地引擎面板新增 GPU 利用率显示', '界面字体放大与左侧栏加宽，提升可读性', '超长句自动截断（按人声活跃区间，最大 30 秒）', '失败/重试时按句复用已完成分句缓存，不再全部重跑'] },
@@ -213,6 +214,7 @@ function App() {
   const [singerAudioFile, setSingerAudioFile] = useState<File | null>(null);
   const [singerSaving, setSingerSaving] = useState(false);
   const [singerTranscribing, setSingerTranscribing] = useState(false);
+  const [singerExtracting, setSingerExtracting] = useState(false);
   const [singerError, setSingerError] = useState('');
   const [projectSingerSaving, setProjectSingerSaving] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -745,6 +747,7 @@ function App() {
     setSingerReferenceText('');
     setSingerAudioFile(null);
     setSingerTranscribing(false);
+    setSingerExtracting(false);
     if (singerAudioInput.current) singerAudioInput.current.value = '';
   };
 
@@ -754,8 +757,33 @@ function App() {
     setSingerReferenceText(profile.reference_text);
     setSingerAudioFile(null);
     setSingerTranscribing(false);
+    setSingerExtracting(false);
     setSingerError('');
     if (singerAudioInput.current) singerAudioInput.current.value = '';
+  };
+
+  const extractSingerVocal = async () => {
+    if (!singerAudioFile && !editingSingerId) {
+      setSingerError('请先选择要提取干声的音频文件。');
+      return;
+    }
+    setSingerExtracting(true);
+    setSingerError('');
+    try {
+      const result = await api.extractSingerVocal(singerAudioFile, editingSingerId || undefined);
+      const response = await fetch(result.audio_url);
+      if (!response.ok) throw new Error('读取提取后的干声失败，请重试。');
+      const blob = await response.blob();
+      const file = new File([blob], result.filename || '干声.wav', { type: 'audio/wav' });
+      setSingerAudioFile(file);
+      if (singerAudioInput.current) singerAudioInput.current.value = '';
+      setToast('干声提取完成，已设为参考音频；可继续点「自动识别歌词」。');
+      window.setTimeout(() => setToast(''), 5200);
+    } catch (cause) {
+      setSingerError(cause instanceof Error ? cause.message : '一键取干声失败。');
+    } finally {
+      setSingerExtracting(false);
+    }
   };
 
   const transcribeSingerReference = async () => {
@@ -1585,8 +1613,8 @@ function App() {
             <form className="singer-form" onSubmit={(event) => { event.preventDefault(); void saveSinger(); }}>
               <div className="singer-form-title"><b>{editingSingerId ? '编辑歌手资料' : '添加歌手'}</b>{editingSingerId && <button type="button" className="text-button" onClick={resetSingerForm}>取消编辑</button>}</div>
               <label>歌手名称<input value={singerName} maxLength={50} onChange={(event) => setSingerName(event.target.value)} placeholder="例如：主唱 A" /></label>
-              <div className="singer-lyrics-field"><div className="singer-lyrics-head"><span>参考音频中的歌词</span><button type="button" className="button button-quiet singer-transcribe-button" onClick={() => void transcribeSingerReference()} disabled={singerTranscribing || (!singerAudioFile && !editingSingerId)} title="使用本地 Whisper 自动识别参考音频中的歌词">{singerTranscribing ? <LoaderCircle size={13} className="spin" /> : <Sparkles size={13} />}{singerTranscribing ? '识别中…' : '自动识别歌词'}</button></div><textarea value={singerReferenceText} maxLength={500} onChange={(event) => setSingerReferenceText(event.target.value)} placeholder="请填写参考音频里实际唱出的歌词，也可点上方「自动识别歌词」" rows={3} /></div>
-              <div className="singer-audio-field"><span>清晰的独唱参考音频</span><small>{editingSingerId ? '不选新文件则保留原音频' : '建议 5–7 秒，接受 3–20 秒'}</small><input ref={singerAudioInput} type="file" accept=".wav,.mp3,.flac,.ogg,audio/*" onChange={(event) => setSingerAudioFile(event.target.files?.[0] || null)} /><small>{singerAudioFile ? singerAudioFile.name : editingSingerId ? '未选择替换文件' : 'WAV / MP3 / FLAC / OGG'}</small></div>
+              <div className="singer-lyrics-field"><div className="singer-lyrics-head"><span>参考音频中的歌词</span><button type="button" className="button button-quiet singer-transcribe-button" onClick={() => void transcribeSingerReference()} disabled={singerTranscribing || singerExtracting || (!singerAudioFile && !editingSingerId)} title="使用本地 Whisper 自动识别参考音频中的歌词">{singerTranscribing ? <LoaderCircle size={13} className="spin" /> : <Sparkles size={13} />}{singerTranscribing ? '识别中…' : '自动识别歌词'}</button></div><textarea value={singerReferenceText} maxLength={500} onChange={(event) => setSingerReferenceText(event.target.value)} placeholder="请填写参考音频里实际唱出的歌词，也可点上方「自动识别歌词」" rows={3} /></div>
+              <div className="singer-audio-field"><span>清晰的独唱参考音频</span><small>{editingSingerId ? '不选新文件则保留原音频' : '建议 5–7 秒，接受 3–20 秒；也可以上传带伴奏歌曲，先一键取干声'}</small><input ref={singerAudioInput} type="file" accept=".wav,.mp3,.flac,.ogg,audio/*" onChange={(event) => setSingerAudioFile(event.target.files?.[0] || null)} /><small>{singerAudioFile ? singerAudioFile.name : editingSingerId ? '未选择替换文件' : 'WAV / MP3 / FLAC / OGG'}</small><div className="singer-audio-actions"><button type="button" className="button button-quiet singer-extract-button" onClick={() => void extractSingerVocal()} disabled={singerExtracting || singerTranscribing || (!singerAudioFile && !editingSingerId)} title="使用 BS-RoFormer（Vocals SDR 12.9）从音频中提取干净干声">{singerExtracting ? <LoaderCircle size={13} className="spin" /> : <Sparkles size={13} />}{singerExtracting ? '正在提取干声…' : '一键取干声'}</button><small>BS-RoFormer 人声分离 · 提取后自动设为参考音频</small></div></div>
               <button className="button button-primary singer-save-button" type="submit" disabled={singerSaving}>{singerSaving ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />}{singerSaving ? '保存中…' : '保存歌手资料'}</button>
               <p className="singer-form-tip">歌手资料仅保存在本机。工程选用后会保存一份独立副本，后续片段固定使用它。</p>
             </form>

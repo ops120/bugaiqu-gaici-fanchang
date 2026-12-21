@@ -31,6 +31,7 @@ from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingRes
 from pydantic import BaseModel, Field
 
 import workflow
+import vocal_extractor
 
 
 ROOT = Path(__file__).resolve().parent
@@ -1343,6 +1344,77 @@ def delete_workspace(project_id: str) -> dict[str, str]:
 @app.get("/api/singers")
 def list_singer_profiles() -> list[dict[str, Any]]:
     return _list_singers()
+
+
+@app.post("/api/singers/extract-vocal")
+async def extract_singer_vocal(
+    audio: UploadFile | None = File(default=None),
+    singer_id: str = Form(default=""),
+) -> dict[str, str]:
+    temporary_path: Path | None = None
+    extract_id = uuid.uuid4().hex
+    extracted_root = model_assets.DATA_ROOT / "extracted_vocals"
+    work_dir = model_assets.DATA_ROOT / "extract_work" / extract_id
+    try:
+        if audio is not None and audio.filename:
+            suffix = Path(audio.filename).suffix.lower()
+            if suffix not in SUPPORTED_AUDIO_EXTENSIONS:
+                raise HTTPException(status_code=415, detail="请上传 WAV、MP3、FLAC 或 OGG 音频。")
+            data = await audio.read(MAX_SINGER_UPLOAD_BYTES + 1)
+            if len(data) > MAX_SINGER_UPLOAD_BYTES:
+                raise HTTPException(status_code=413, detail="音频不能超过 100 MB。")
+            if not data:
+                raise HTTPException(status_code=422, detail="音频文件为空。")
+            handle = tempfile.NamedTemporaryFile(
+                prefix="extract_source_", suffix=suffix,
+                dir=str(model_assets.DATA_ROOT), delete=False,
+            )
+            try:
+                handle.write(data)
+            finally:
+                handle.close()
+            temporary_path = Path(handle.name)
+            source_path = temporary_path
+            source_name = Path(audio.filename or "song").stem
+        elif singer_id.strip():
+            profile = _load_singer(singer_id.strip())
+            source_path = Path(profile["audio_path"])
+            source_name = profile.get("name") or "singer"
+        else:
+            raise HTTPException(status_code=422, detail="请先选择要提取干声的音频。")
+        if not vocal_extractor.model_ready():
+            raise HTTPException(
+                status_code=503,
+                detail=f"BS-RoFormer 干声模型未就绪，请将 {vocal_extractor.MODEL_FILENAME} 放到 {vocal_extractor.model_directory()}/",
+            )
+        try:
+            vocal_path = await asyncio.to_thread(
+                vocal_extractor.extract_dry_vocal, source_path, work_dir
+            )
+        except vocal_extractor.VocalExtractionError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        extracted_root.mkdir(parents=True, exist_ok=True)
+        target_path = extracted_root / f"{extract_id}.wav"
+        shutil.move(str(vocal_path), str(target_path))
+        return {
+            "temp_id": extract_id,
+            "filename": f"{source_name}-干声.wav",
+            "audio_url": f"/api/singers/extract-vocal/{extract_id}",
+        }
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
+        shutil.rmtree(work_dir, ignore_errors=True)
+
+
+@app.get("/api/singers/extract-vocal/{extract_id}")
+def get_extracted_singer_vocal(extract_id: str) -> FileResponse:
+    if len(extract_id) != 32 or any(ch not in "0123456789abcdef" for ch in extract_id.lower()):
+        raise HTTPException(status_code=404, detail="找不到提取结果。")
+    path = model_assets.DATA_ROOT / "extracted_vocals" / f"{extract_id}.wav"
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="提取结果已失效，请重新提取。")
+    return FileResponse(str(path), media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
 
 @app.post("/api/singers/transcribe")

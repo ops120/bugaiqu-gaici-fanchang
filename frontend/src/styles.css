@@ -885,3 +885,9 @@ button, input, textarea { font-size: 16px; }
 .changelog-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,.065); }
 .changelog-url { color: #858398; font-size: 13px; word-break: break-all; flex: 1 1 auto; }
 a.nav-item { text-decoration: none; }
+
+
+/* 歌手管理：一键取干声 */
+.singer-audio-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.singer-audio-actions > small { color: #77788c; font-size: 13px; }
+.singer-extract-button { min-height: 30px; padding: 0 10px; font-size: 14px; }
