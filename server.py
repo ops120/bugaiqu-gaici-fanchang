@@ -10,6 +10,7 @@ import importlib.util
 import os
 import shutil
 import sqlite3
+import tempfile
 import numpy as np
 import subprocess
 import threading
@@ -1342,6 +1343,47 @@ def delete_workspace(project_id: str) -> dict[str, str]:
 @app.get("/api/singers")
 def list_singer_profiles() -> list[dict[str, Any]]:
     return _list_singers()
+
+
+@app.post("/api/singers/transcribe")
+async def transcribe_singer_audio(
+    audio: UploadFile | None = File(default=None),
+    singer_id: str = Form(default=""),
+) -> dict[str, str]:
+    temporary_path: Path | None = None
+    try:
+        if audio is not None and audio.filename:
+            suffix = Path(audio.filename).suffix.lower()
+            if suffix not in SUPPORTED_AUDIO_EXTENSIONS:
+                raise HTTPException(status_code=415, detail="请上传 WAV、MP3、FLAC 或 OGG 音频。")
+            data = await audio.read(MAX_SINGER_UPLOAD_BYTES + 1)
+            if len(data) > MAX_SINGER_UPLOAD_BYTES:
+                raise HTTPException(status_code=413, detail="参考音频不能超过 100 MB。")
+            if not data:
+                raise HTTPException(status_code=422, detail="参考音频为空。")
+            handle = tempfile.NamedTemporaryFile(
+                prefix="singer_transcribe_", suffix=suffix,
+                dir=str(model_assets.DATA_ROOT), delete=False,
+            )
+            try:
+                handle.write(data)
+            finally:
+                handle.close()
+            temporary_path = Path(handle.name)
+            source_path = temporary_path
+        elif singer_id.strip():
+            profile = _load_singer(singer_id.strip())
+            source_path = Path(profile["audio_path"])
+        else:
+            raise HTTPException(status_code=422, detail="请先选择参考音频。")
+        try:
+            text = await asyncio.to_thread(workflow.transcribe_reference_lyrics, source_path)
+        except workflow.WorkflowError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return {"text": text}
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
 
 
 @app.get("/api/singers/{singer_id}/audio")

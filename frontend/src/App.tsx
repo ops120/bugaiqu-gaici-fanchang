@@ -204,6 +204,7 @@ function App() {
   const [singerReferenceText, setSingerReferenceText] = useState('');
   const [singerAudioFile, setSingerAudioFile] = useState<File | null>(null);
   const [singerSaving, setSingerSaving] = useState(false);
+  const [singerTranscribing, setSingerTranscribing] = useState(false);
   const [singerError, setSingerError] = useState('');
   const [projectSingerSaving, setProjectSingerSaving] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -735,6 +736,7 @@ function App() {
     setSingerName('');
     setSingerReferenceText('');
     setSingerAudioFile(null);
+    setSingerTranscribing(false);
     if (singerAudioInput.current) singerAudioInput.current.value = '';
   };
 
@@ -743,8 +745,33 @@ function App() {
     setSingerName(profile.name);
     setSingerReferenceText(profile.reference_text);
     setSingerAudioFile(null);
+    setSingerTranscribing(false);
     setSingerError('');
     if (singerAudioInput.current) singerAudioInput.current.value = '';
+  };
+
+  const transcribeSingerReference = async () => {
+    if (!singerAudioFile && !editingSingerId) {
+      setSingerError('请先选择参考音频，再自动识别歌词。');
+      return;
+    }
+    setSingerTranscribing(true);
+    setSingerError('');
+    try {
+      const result = await api.transcribeSinger(singerAudioFile, editingSingerId || undefined);
+      const text = (result.text || '').trim();
+      if (!text) {
+        setSingerError('没有识别到歌词，请手动填写，或换一段更清晰的参考音频。');
+        return;
+      }
+      setSingerReferenceText(text);
+      setToast('已自动识别参考音频歌词，可继续修改。');
+      window.setTimeout(() => setToast(''), 4200);
+    } catch (cause) {
+      setSingerError(cause instanceof Error ? cause.message : '自动识别歌词失败。');
+    } finally {
+      setSingerTranscribing(false);
+    }
   };
 
   const saveSinger = async () => {
@@ -1548,7 +1575,7 @@ function App() {
             <form className="singer-form" onSubmit={(event) => { event.preventDefault(); void saveSinger(); }}>
               <div className="singer-form-title"><b>{editingSingerId ? '编辑歌手资料' : '添加歌手'}</b>{editingSingerId && <button type="button" className="text-button" onClick={resetSingerForm}>取消编辑</button>}</div>
               <label>歌手名称<input value={singerName} maxLength={50} onChange={(event) => setSingerName(event.target.value)} placeholder="例如：主唱 A" /></label>
-              <label>参考音频中的歌词<textarea value={singerReferenceText} maxLength={500} onChange={(event) => setSingerReferenceText(event.target.value)} placeholder="请填写参考音频里实际唱出的歌词" rows={3} /></label>
+              <div className="singer-lyrics-field"><div className="singer-lyrics-head"><span>参考音频中的歌词</span><button type="button" className="button button-quiet singer-transcribe-button" onClick={() => void transcribeSingerReference()} disabled={singerTranscribing || (!singerAudioFile && !editingSingerId)} title="使用本地 Whisper 自动识别参考音频中的歌词">{singerTranscribing ? <LoaderCircle size={13} className="spin" /> : <Sparkles size={13} />}{singerTranscribing ? '识别中…' : '自动识别歌词'}</button></div><textarea value={singerReferenceText} maxLength={500} onChange={(event) => setSingerReferenceText(event.target.value)} placeholder="请填写参考音频里实际唱出的歌词，也可点上方「自动识别歌词」" rows={3} /></div>
               <div className="singer-audio-field"><span>清晰的独唱参考音频</span><small>{editingSingerId ? '不选新文件则保留原音频' : '建议 5–7 秒，接受 3–20 秒'}</small><input ref={singerAudioInput} type="file" accept=".wav,.mp3,.flac,.ogg,audio/*" onChange={(event) => setSingerAudioFile(event.target.files?.[0] || null)} /><small>{singerAudioFile ? singerAudioFile.name : editingSingerId ? '未选择替换文件' : 'WAV / MP3 / FLAC / OGG'}</small></div>
               <button className="button button-primary singer-save-button" type="submit" disabled={singerSaving}>{singerSaving ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />}{singerSaving ? '保存中…' : '保存歌手资料'}</button>
               <p className="singer-form-tip">歌手资料仅保存在本机。工程选用后会保存一份独立副本，后续片段固定使用它。</p>

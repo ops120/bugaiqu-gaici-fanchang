@@ -258,6 +258,57 @@ def _transcription_text(words: list[tuple[float, float, str]], duration: float) 
     return "\n".join(f"[{_format_time(start)}]{text}" for start, text in rows)
 
 
+def transcribe_reference_lyrics(audio_path: Path) -> str:
+    """Transcribe a short singer reference clip with local Whisper large-v3."""
+    try:
+        from faster_whisper import WhisperModel
+    except ImportError as exc:
+        raise WorkflowError("自动歌词识别组件未安装，请在项目虚拟环境安装 faster-whisper。") from exc
+    if not model_assets.whisper_model_ready():
+        raise WorkflowError("请先在设置中下载 Whisper large-v3 模型，或上传本地模型文件。")
+    try:
+        audio, sample_rate = sf.read(str(audio_path), dtype="float32", always_2d=True)
+    except (OSError, RuntimeError) as exc:
+        raise WorkflowError("无法读取参考音频，请使用 WAV、MP3、FLAC 或 OGG 文件。") from exc
+    mono = audio.mean(axis=1)
+    if sample_rate != 16_000:
+        from math import gcd
+        from scipy.signal import resample_poly
+        common = gcd(int(sample_rate), 16_000)
+        mono = resample_poly(mono, 16_000 // common, int(sample_rate) // common).astype(np.float32, copy=False)
+    mono = np.ascontiguousarray(mono, dtype=np.float32)
+    model = None
+    try:
+        model = WhisperModel(
+            model_assets.active_whisper_model(),
+            device=DEVICE,
+            compute_type="float16" if DEVICE == "cuda" else "int8",
+            download_root=str(CHECKPOINT_DIR / "faster-whisper"),
+        )
+        segments, _info = model.transcribe(
+            mono,
+            beam_size=5,
+            condition_on_previous_text=False,
+            vad_filter=False,
+            temperature=0.0,
+            no_speech_threshold=0.6,
+        )
+        text = "".join(segment.text for segment in segments).strip()
+        if not text:
+            raise WorkflowError("没有识别到歌词，请手动填写，或换一段更清晰、更长的参考音频。")
+        return text
+    except WorkflowError:
+        raise
+    except Exception as exc:
+        raise WorkflowError(f"自动识别歌词失败：{str(exc).strip() or type(exc).__name__}") from exc
+    finally:
+        if model is not None:
+            del model
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+
 def _transcribe_lyrics(
     vocal_path: Path,
     duration: float,
