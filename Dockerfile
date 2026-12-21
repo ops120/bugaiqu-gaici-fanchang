@@ -80,4 +80,7 @@ EXPOSE 23253
 HEALTHCHECK --interval=30s --timeout=5s --start-period=90s --retries=3 \
     CMD curl --fail --silent http://127.0.0.1:23253/api/health || exit 1
 
-CMD ["python", "app.py"]
+# YingMusic-Singer-Plus 推理代码使用 ./src/... 相对路径加载词表/model 配置，
+# 必须从它的根目录启动；同时用绝对路径启动 /app/app.py（PYTHONPATH 已含 /app）。
+WORKDIR /opt/YingMusic-Singer-Plus
+CMD ["python", "/app/app.py"]

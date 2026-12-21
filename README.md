@@ -273,7 +273,7 @@ ssh -p <SSH端口> -L 23253:127.0.0.1:23253 root@<主机IP>
 
 ## 🐳 Docker 部署（采用上游官方 Docker 方案）
 
-**Docker 方案直接沿用上游原始 `Dockerfile` 与 `deploy/` 脚本，不另造未经验证的 Dockerfile。** 本仓库的新增功能都在源码中，构建镜像时会自动包含。
+**Docker 方案沿用上游原始 `Dockerfile` 与 `deploy/` 脚本，仅做了一处必要兼容修正**：将容器启动目录改为 `/opt/YingMusic-Singer-Plus`、启动命令改为 `python /app/app.py`（否则 YingMusic 的 `./src/.../vocab.json` 相对路径会加载失败）。本仓库的新增功能都在源码中，构建镜像时会自动包含。
 
 - 适用：Linux + NVIDIA GPU + Docker + NVIDIA Container Toolkit；需要支持 **CUDA 12.8.1** 的驱动（Linux 建议 ≥570）
 - 如果你的驱动最高只有 CUDA 12.2（例如 535 驱动），**不能**用这个 Docker 方案，请使用上文「已实战验证的部署方式（非 Docker）」在容器内直接运行
