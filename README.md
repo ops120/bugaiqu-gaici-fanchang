@@ -87,7 +87,7 @@
 完整实战步骤、命令、模型国内地址、踩坑与验证产物见：
 **[`docs/PRACTICED_DEPLOYMENT_CN.md`](docs/PRACTICED_DEPLOYMENT_CN.md)**
 
-> 下方“快速开始”就是这套已验证流程的整理版；Docker 部分为新增备用方式，见后文说明。
+> 下方“快速开始”就是这套已验证流程的整理版；Docker 部分沿用上游官方方案，见后文说明。
 
 ---
 
