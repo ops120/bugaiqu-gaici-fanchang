@@ -1,6 +1,8 @@
-# 不改曲改词翻唱工作台（song-of-theseus-cn）
+# bugaiqu-gaici-fanchang · 不改曲改词翻唱工作台
 
 **原曲不改旋律、不改伴奏，改歌词，用原唱/授权音色重新唱出来。**
+
+> GitHub 仓库名：`bugaiqu-gaici-fanchang`　｜　中文项目名：不改曲改词翻唱工作台
 
 基于 [Song of Theseus](https://github.com/Huddle-Up-Forge/song-of-theseus) 修改的中文改词翻唱本地工作台，歌声合成后端为 [YingMusic-Singer-Plus](https://github.com/ASLP-lab/YingMusic-Singer-Plus)。
 
@@ -96,7 +98,7 @@
 ### 1. 获取代码
 
 ```bash
-git clone https://github.com/<your-name>/bugaiqu-gaici-fanchang.git
+git clone https://github.com/ops120/bugaiqu-gaici-fanchang.git
 cd bugaiqu-gaici-fanchang
 ```
 
