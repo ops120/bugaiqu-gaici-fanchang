@@ -271,26 +271,39 @@ ssh -p <SSH端口> -L 23253:127.0.0.1:23253 root@<主机IP>
 
 ---
 
-## 🐳 Docker 部署（新增，⚠️ 尚未实际构建验证）
+## 🐳 Docker 部署（采用上游官方 Docker 方案）
 
-> **确认状态**：当前实战环境本身是无 Docker 的容器，因此 `docker/` 下的 Dockerfile / compose **只按已验证的 Python 3.11 + PyTorch 2.4.0 + CUDA 12.1 环境编写并做了静态检查，还没有真正执行过 `docker build` / `docker compose up`**。如果你是第一次用，请先在有 Docker 的机器上构建，遇到依赖/网络报错按日志调整；已 100% 实战验证的仍是上面的容器内直接部署方案。
+**Docker 方案直接沿用上游原始 `Dockerfile` 与 `deploy/` 脚本，不另造未经验证的 Dockerfile。** 本仓库的新增功能都在源码中，构建镜像时会自动包含。
 
-仓库新增了一套 Docker 配置：`docker/Dockerfile` + `docker/docker-compose.yml`，使用 **Python 3.11 + PyTorch 2.4.0 + CUDA 12.1**（兼容最高 CUDA 12.2 的驱动，例如 535 系列驱动）。
+- 适用：Linux + NVIDIA GPU + Docker + NVIDIA Container Toolkit；需要支持 **CUDA 12.8.1** 的驱动（Linux 建议 ≥570）
+- 如果你的驱动最高只有 CUDA 12.2（例如 535 驱动），**不能**用这个 Docker 方案，请使用上文「已实战验证的部署方式（非 Docker）」在容器内直接运行
+- 启动（在仓库根目录）：
 
 ```bash
-cd /path/to/bugaiqu-gaici-fanchang
+# Linux / macOS（Docker + NVIDIA Container Toolkit）
+./deploy/deploy.sh
 
-# 可选：指定数据目录（默认仓库根目录下 ./data）
-export SONG_OF_THESEUS_DATA=$PWD/data
+# 或手动执行
+docker compose -f deploy/compose.yaml build
+docker compose -f deploy/compose.yaml up -d
 
-docker compose -f docker/docker-compose.yml up -d --build
+# Windows：双击 deploy\deploy.bat
 ```
 
-访问：`http://localhost:23253`。  
-模型放到 `./data/models/`（结构同下文直接部署；国内建议用 ModelScope 提前下载好），详见 [`docker/README.md`](docker/README.md)。  
-构建参数支持国内源（npmmirror、清华 PyPI），以及覆盖 `PLUS_REPO_URL` 解决 GitHub 访问问题。
+访问：`http://localhost:23253`。
 
-> 说明：仓库根目录原有 `Dockerfile` / `deploy/` 是上游 CUDA 12.8.1 版本，已保留；新增的 `docker/` 版本兼容 CUDA 12.2 驱动环境。两者不要同时占用 23253 端口。
+- 数据目录默认是 `deploy/data/`（挂载到容器 `/data`），可用环境变量 `SONG_OF_THESEUS_DATA` 指定
+- 模型放到数据目录下（与直接部署结构一致，国内建议 ModelScope 下载）：
+
+```text
+<数据目录>/models/
+  YingMusic-Singer-Plus/{model.safetensors,config.json}
+  faster-whisper-large-v3/{model.bin,config.json,preprocessor_config.json,tokenizer.json,vocabulary.json}
+  torch/hub/checkpoints/955717e8-8726e21a.th
+```
+
+- 上游 Docker 详细说明见 [`deploy/README.md`](deploy/README.md)
+- 状态说明：该 Docker 方案来自上游原始实现，当前云容器环境无 Docker，未在本机重新执行构建验证；已 100% 实战验证的仍是上文容器内直接部署方案。
 
 ---
 
